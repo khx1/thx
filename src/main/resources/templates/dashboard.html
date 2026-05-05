@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>THX — Threat &amp; Hunt Intelligence | pentix.ai</title>
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}"/>
+</head>
+<body>
+
+<!-- Sidebar -->
+<nav class="sidebar">
+    <div class="sidebar-logo">
+        <span class="logo-icon">⬡</span>
+        <span class="logo-text">pentix<span class="logo-dot">.ai</span></span>
+    </div>
+    <div class="sidebar-section-label">INTELLIGENCE</div>
+    <a href="/dashboard" class="nav-item active">
+        <span class="nav-icon">◈</span> Threat Feed
+    </a>
+    <a href="/dashboard?source=NVD" class="nav-item">
+        <span class="nav-icon">⬡</span> NVD / CVEs
+    </a>
+    <a href="/dashboard?source=EXPLOIT_DB" class="nav-item">
+        <span class="nav-icon">◉</span> Exploit-DB
+    </a>
+    <a href="/dashboard?source=HACKER_NEWS" class="nav-item">
+        <span class="nav-icon">◈</span> Hacker News
+    </a>
+    <a href="/dashboard?source=GITHUB_ADVISORY" class="nav-item">
+        <span class="nav-icon">◆</span> GitHub Advisories
+    </a>
+    <div class="sidebar-section-label">SEVERITY</div>
+    <a href="/dashboard?severity=CRITICAL" class="nav-item">
+        <span class="sev-dot sev-critical"></span> Critical
+    </a>
+    <a href="/dashboard?severity=HIGH" class="nav-item">
+        <span class="sev-dot sev-high"></span> High
+    </a>
+    <a href="/dashboard?severity=MEDIUM" class="nav-item">
+        <span class="sev-dot sev-medium"></span> Medium
+    </a>
+    <div class="sidebar-section-label">TOOLS</div>
+    <a href="/h2-console" class="nav-item" target="_blank">
+        <span class="nav-icon">◉</span> DB Console
+    </a>
+    <a href="/api/v1/stats" class="nav-item" target="_blank">
+        <span class="nav-icon">◈</span> API Stats
+    </a>
+    <div class="sidebar-footer">
+        <div class="sidebar-version">THX v1.0.0</div>
+    </div>
+</nav>
+
+<!-- Main content -->
+<main class="main">
+
+    <!-- Top bar -->
+    <header class="topbar">
+        <div class="topbar-title">
+            <h1>Threat &amp; Hunt Intelligence</h1>
+            <span class="topbar-sub">Real-time cybersecurity intelligence feed</span>
+        </div>
+        <div class="topbar-actions">
+            <form th:action="@{/dashboard/refresh}" method="post" style="display:inline">
+                <button type="submit" class="btn btn-primary">↻ Refresh Feeds</button>
+            </form>
+        </div>
+    </header>
+
+    <!-- Flash message -->
+    <div th:if="${message}" class="flash-message" th:text="${message}"></div>
+
+    <!-- Stats row -->
+    <section class="stats-row">
+        <div class="stat-card">
+            <div class="stat-value" th:text="${totalFindings}">0</div>
+            <div class="stat-label">Total Findings</div>
+        </div>
+        <div class="stat-card stat-card--critical">
+            <div class="stat-value" th:text="${severityCounts.get(T(ai.pentix.thx.model.SecurityFinding.Severity).CRITICAL) ?: 0}">0</div>
+            <div class="stat-label">Critical</div>
+        </div>
+        <div class="stat-card stat-card--high">
+            <div class="stat-value" th:text="${severityCounts.get(T(ai.pentix.thx.model.SecurityFinding.Severity).HIGH) ?: 0}">0</div>
+            <div class="stat-label">High</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" th:text="${sourceCounts.get(T(ai.pentix.thx.model.SecurityFinding.Source).NVD) ?: 0}">0</div>
+            <div class="stat-label">CVEs (NVD)</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" th:text="${sourceCounts.get(T(ai.pentix.thx.model.SecurityFinding.Source).EXPLOIT_DB) ?: 0}">0</div>
+            <div class="stat-label">Exploits</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" th:text="${sourceCounts.get(T(ai.pentix.thx.model.SecurityFinding.Source).GITHUB_ADVISORY) ?: 0}">0</div>
+            <div class="stat-label">GH Advisories</div>
+        </div>
+    </section>
+
+    <!-- Search & filter bar -->
+    <section class="filter-bar">
+        <form method="get" action="/dashboard" class="filter-form">
+            <div class="search-wrapper">
+                <span class="search-icon">⌕</span>
+                <input type="text" name="q" th:value="${currentQ}" placeholder="Search CVEs, products, keywords..." class="search-input"/>
+            </div>
+            <select name="source" class="filter-select">
+                <option value="">All Sources</option>
+                <option th:each="src : ${sources}"
+                        th:value="${src.name()}"
+                        th:text="${src.displayName()}"
+                        th:selected="${src.name() == currentSource}">
+                </option>
+            </select>
+            <select name="severity" class="filter-select">
+                <option value="">All Severities</option>
+                <option th:each="sev : ${severities}"
+                        th:value="${sev.name()}"
+                        th:text="${sev.name()}"
+                        th:selected="${sev.name() == currentSeverity}">
+                </option>
+            </select>
+            <button type="submit" class="btn btn-ghost">Filter</button>
+            <a href="/dashboard" class="btn btn-ghost">Clear</a>
+        </form>
+    </section>
+
+    <!-- Findings table -->
+    <section class="findings-section">
+        <div th:if="${findings.isEmpty()}" class="empty-state">
+            <div class="empty-icon">◉</div>
+            <div class="empty-title">No findings yet</div>
+            <div class="empty-sub">Click "Refresh Feeds" to pull the latest intelligence data.</div>
+        </div>
+
+        <table th:if="${!findings.isEmpty()}" class="findings-table">
+            <thead>
+                <tr>
+                    <th>Severity</th>
+                    <th>Title</th>
+                    <th>Source</th>
+                    <th>Product</th>
+                    <th>CVSS</th>
+                    <th>Published</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr th:each="f : ${findings.content}" class="finding-row">
+                    <td>
+                        <span th:class="'sev-badge ' + ${f.severity.cssClass()}"
+                              th:text="${f.severity.name()}">UNKNOWN</span>
+                    </td>
+                    <td class="finding-title-cell">
+                        <a th:href="${f.url}" th:text="${f.title}" target="_blank" rel="noopener" class="finding-link">
+                        </a>
+                        <div th:if="${f.description}" class="finding-desc"
+                             th:text="${#strings.abbreviate(f.description, 140)}"></div>
+                    </td>
+                    <td>
+                        <span th:class="'src-badge ' + ${f.source.badgeClass()}"
+                              th:text="${f.source.displayName()}">Source</span>
+                    </td>
+                    <td class="product-cell" th:text="${f.affectedProduct ?: '—'}">—</td>
+                    <td class="cvss-cell">
+                        <span th:if="${f.cvssScore != null}"
+                              th:class="'cvss-score ' + ${f.severity.cssClass()}"
+                              th:text="${#numbers.formatDecimal(f.cvssScore, 1, 1)}">0.0</span>
+                        <span th:if="${f.cvssScore == null}" class="cvss-na">—</span>
+                    </td>
+                    <td class="date-cell">
+                        <span th:if="${f.publishedAt != null}"
+                              th:text="${#temporals.format(f.publishedAt, 'MMM dd, yyyy')}">—</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Pagination -->
+        <div th:if="${findings.totalPages > 1}" class="pagination">
+            <a th:if="${currentPage > 0}"
+               th:href="@{/dashboard(page=${currentPage - 1}, source=${currentSource}, severity=${currentSeverity}, q=${currentQ})}"
+               class="page-btn">← Prev</a>
+            <span class="page-info"
+                  th:text="'Page ' + ${currentPage + 1} + ' of ' + ${findings.totalPages}"></span>
+            <a th:if="${currentPage < findings.totalPages - 1}"
+               th:href="@{/dashboard(page=${currentPage + 1}, source=${currentSource}, severity=${currentSeverity}, q=${currentQ})}"
+               class="page-btn">Next →</a>
+        </div>
+    </section>
+
+</main>
+
+<script th:src="@{/js/dashboard.js}"></script>
+</body>
+</html>
